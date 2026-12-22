@@ -23,6 +23,10 @@ const config = {
             required: ["orderId"],
           },
         },
+        {
+          name: "list_orders_in_transit",
+          description: "Повертає всі замовлення, які ще в дорозі",
+        },
       ],
     },
   ],
@@ -40,7 +44,12 @@ export async function POST(req: Request) {
   if (call) {
     const orderId = String(call.args?.orderId);
     console.log("Модель викликає", call.name, orderId);
-    const result = orders[orderId] ?? { error: "Замовлення не знайдено" };
+    const result =
+      call.name === "list_orders_in_transit"
+        ? Object.entries(orders)
+          .filter(([, order]) => "status" in order && order.status === "У дорозі")
+          .map(([id, order]) => ({ id, ...order }))
+        : (orders[orderId] ?? { error: "Замовлення не знайдено" });
 
     // 3. Повертаємо результат моделі, щоб вона сформулювала відповідь
     contents.push(response.candidates![0].content!, {
