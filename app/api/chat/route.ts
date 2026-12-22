@@ -1,15 +1,58 @@
-import { GoogleGenAI } from "@google/genai";
+import { Content, GoogleGenAI, Type } from "@google/genai";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const model = "gemini-3.5-flash-lite";
+
+// Вигадані дані замість API компанії
+const orders: Record<string, object> = {
+  "4512": { status: "У дорозі", item: "Кросівки", delivery: "Нова пошта" },
+  "4513": { status: "Доставлено", item: "Рюкзак", delivery: "Укрпошта" },
+};
+
+// Опис інструмента: з нього модель дізнається, коли його викликати
+const config = {
+  tools: [
+    {
+      functionDeclarations: [
+        {
+          name: "get_order",
+          description: "Повертає статус замовлення за номером",
+          parameters: {
+            type: Type.OBJECT,
+            properties: { orderId: { type: Type.STRING } },
+            required: ["orderId"],
+          },
+        },
+      ],
+    },
+  ],
+};
 
 export async function POST(req: Request) {
   const { message } = await req.json();
+  const contents: Content[] = [{ role: "user", parts: [{ text: message }] }];
 
-  const response = await ai.models.generateContent({
-    // model: "gemini-3.8-flash",
-    model: "gemini-3.5-flash-lite",
-    contents: message,
-  });
+  // 1. Питаємо модель
+  let response = await ai.models.generateContent({ model, contents, config });
+  const call = response.functionCalls?.[0];
+
+  // 2. Якщо модель просить інструмент, виконуємо його
+  if (call) {
+    const orderId = String(call.args?.orderId);
+    console.log("Модель викликає", call.name, orderId);
+    const result = orders[orderId] ?? { error: "Замовлення не знайдено" };
+
+    // 3. Повертаємо результат моделі, щоб вона сформулювала відповідь
+    contents.push(response.candidates![0].content!, {
+      role: "user",
+      parts: [
+        {
+          functionResponse: { id: call.id, name: call.name, response: { result } },
+        },
+      ],
+    });
+    response = await ai.models.generateContent({ model, contents, config });
+  }
 
   return Response.json({ text: response.text });
 }
