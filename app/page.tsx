@@ -1,10 +1,10 @@
 "use client";
 import { FormEvent, useState } from "react";
+import ReactMarkdown from "react-markdown";
 
 export default function Home() {
   const [message, setMessage] = useState("");
-  const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState("");
+  const [messages, setMessages] = useState<{ role: "user" | "model"; text: string }[]>([]);
   const [loading, setLoading] = useState(false);
 
   async function send(e: FormEvent) {
@@ -12,21 +12,23 @@ export default function Home() {
     const text = message.trim();
     if (!text || loading) return;
 
-    setQuestion(text);
+    const history = [...messages, { role: "user" as const, text }];
+    setMessages(history);
     setMessage("");
-    setAnswer("");
     setLoading(true);
 
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({ messages: history }),
       });
       if (!res.ok) throw new Error();
       const data = await res.json();
-      setAnswer(data.text ?? "");
+      setMessages([...history, { role: "model", text: data.text ?? "" }]);
     } catch {
-      setAnswer("Не вдалося отримати відповідь. Подробиці в терміналі.");
+      setMessages(messages);
+      setMessage(text);
+      alert("Не вдалося отримати відповідь. Подробиці в терміналі.");
     } finally {
       setLoading(false);
     }
@@ -37,16 +39,16 @@ export default function Home() {
       <div className="mx-auto flex max-w-xl flex-col gap-4">
         <h1 className="text-2xl font-semibold">Помічник із замовлень</h1>
 
-        {question && (
-          <p className="self-end rounded-2xl bg-indigo-600 px-4 py-2 text-white">
-            {question}
-          </p>
-        )}
-        {(loading || answer) && (
-          <p className="self-start whitespace-pre-wrap rounded-2xl bg-white px-4 py-2 shadow-sm">
-            {loading ? "Думаю..." : answer}
-          </p>
-        )}
+        {messages.map((m, i) => (
+          <div
+            key={i}
+            className={`whitespace-pre-wrap rounded-2xl px-4 py-2 ${m.role === "user" ? "self-end bg-indigo-600 text-white" : "self-start bg-white shadow-sm"
+              }`}
+          >
+            {m.role === "model" ? <ReactMarkdown>{m.text}</ReactMarkdown> : m.text}
+          </div>
+        ))}
+        {loading && <p className="self-start text-slate-500">Думаю...</p>}
 
         <form onSubmit={send} className="flex gap-2">
           <input

@@ -33,8 +33,11 @@ const config = {
 };
 
 export async function POST(req: Request) {
-  const { message } = await req.json();
-  const contents: Content[] = [{ role: "user", parts: [{ text: message }] }];
+  const { messages }: { messages: { role: string; text: string }[] } = await req.json();
+  const contents: Content[] = messages.map((m) => ({
+    role: m.role,
+    parts: [{ text: m.text }],
+  }));
 
   // 1. Питаємо модель
   let response = await ai.models.generateContent({ model, contents, config });
@@ -47,8 +50,8 @@ export async function POST(req: Request) {
     const result =
       call.name === "list_orders_in_transit"
         ? Object.entries(orders)
-          .filter(([, order]) => "status" in order && order.status === "У дорозі")
-          .map(([id, order]) => ({ id, ...order }))
+            .filter(([, order]) => "status" in order && order.status === "У дорозі")
+            .map(([id, order]) => ({ id, ...order }))
         : (orders[orderId] ?? { error: "Замовлення не знайдено" });
 
     // 3. Повертаємо результат моделі, щоб вона сформулювала відповідь
